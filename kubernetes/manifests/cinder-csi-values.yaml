@@ -1,0 +1,23 @@
+# ./kubernetes/manifests/cinder-csi-values.yaml
+# Werte für die Cinder CSI Driver Installation via Helm Chart
+
+secret:
+  enabled: true
+  name: cloud-config
+
+csi:
+  plugin:
+    volumes:
+      - name: cacert
+        secret:
+          secretName: openstack-ca
+    volumeMounts:
+      - name: cacert
+        mountPath: /etc/cacert
+        readOnly: true
+      - name: cloud-config
+        mountPath: /etc/config
+        readOnly: true
+
+storageClass:
+  enabled: false

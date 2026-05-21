@@ -1,0 +1,50 @@
+# Credentials aus deinem Terraform-Secret nutzen
+credentials:
+  useSecret: true
+  existingSecret: cloud-credentials
+
+kubectl:
+  image:
+    repository: docker.io/bitnamilegacy/kubectl
+    # Wähle eine Version, die existier. Schaue auf docker hub website
+    tag: "1.33.4"
+
+#Backup-Ziel Konfiguration
+configuration:
+  backupStorageLocation:
+    - name: default
+      provider: aws
+      # fixer Bucket-Name
+      bucket: "velero-backup-cloudserv9-fulda"
+      config:
+        region: us-east-1
+  
+  # muss formal da sein, wird aber unten deaktiviert
+  volumeSnapshotLocation: []
+  
+# 3. WICHTIG: Snapshots deaktivieren!
+# File-Level-Backus, (YAMLs) sichern
+# (Für Snapshots bräuchte es CSI-Plugin)
+snapshotsEnabled: false
+deployNodeAgent: true
+
+# Damit wir nicht jeden Pod einzeln annotieren müssen:
+defaultVolumesToFsBackup: true
+
+# Ressourcen für den Agent (optional, aber gut für Performance)
+nodeAgent:
+  podVolumePath: /var/lib/kubelet/pods
+  privileged: true # um an die Mounts zu kommen
+
+# Das Plugin AWS laden
+initContainers:
+  - name: velero-plugin-for-aws
+    image: velero/velero-plugin-for-aws:v1.8.0
+    volumeMounts:
+      - mountPath: /target
+        name: plugins
+
+# keine AWS Annotation
+serviceAccount:
+  server:
+    create: true

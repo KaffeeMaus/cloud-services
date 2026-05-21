@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+spec:
+  project: cloud-services
+  source:
+    repoURL: git@git-ce.rwth-aachen.de:nico.kress/cloud-services.git
+    targetRevision: main
+    path: kubernetes/helm-charts/kube-prometheus-stack
+    helm:
+       valueFiles:
+         - ../../helm-values/kube-prometheus-stack-values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+

@@ -1,0 +1,91 @@
+# -------------------------------------------------------------------
+# 1. GLOBALE KONFIGURATION
+# -------------------------------------------------------------------
+global:
+  postgresql:
+    auth:
+      existingSecret: "colanode-postgresql"
+      secretKeys:
+        userPasswordKey: "postgres-password"
+
+# -------------------------------------------------------------------
+# 2. COLANODE APP KONFIGURATION
+# -------------------------------------------------------------------
+colanode:
+# Prometheus-Konfiguration 
+  metrics:
+    enabled: true
+    
+  service:
+      type: NodePort
+      targetPort: 3000  
+      nodePort: 30050
+
+  podAnnotations:
+    backup.velero.io/backup-volumes: "storage-data"
+    prometheus.io/scrape: "true" #laut doku Prometheus
+    prometheus.io/port: "3000"
+    prometheus.io/path: "/metrics"
+
+  storage:
+    type: file
+    file:
+      directory: /var/lib/colanode/storage
+      persistence:
+        enabled: true
+        storageClass: cinder-shared
+        size: 20Gi
+        accessModes:
+          - ReadWriteMany    
+  resources:
+    limits:
+      cpu: 800m
+      memory: 512Mi
+    requests:
+      cpu: 400m
+      memory: 256Mi
+
+  additionalEnv:
+    - name: ACCOUNT_VERIFICATION_TYPE
+      value: "automatic"
+
+      # Prometheus
+    - name: METRICS_ENABLED
+      value: "true"
+
+    - name: POSTGRES_PASSWORD
+
+      valueFrom:
+        secretKeyRef:
+          name: colanode-postgresql
+          key: postgres-password
+
+    - name: REDIS_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: colanode-postgresql
+          key: redis-password
+
+
+# -------------------------------------------------------------------
+# 3. DATENBANK SUBCHART
+# -------------------------------------------------------------------
+postgresql:
+  enabled: true
+  primary:
+    persistence:
+      storageClass: cinder-shared
+      size: 20Gi
+    podAnnotations:
+      backup.velero.io/backup-volumes: "data"
+
+    
+redis:
+  enabled: true
+  auth:
+    existingSecret: "colanode-postgresql"
+    existingSecretPasswordKey: "redis-password"
+  master:
+    persistence:
+      storageClass: cinder-shared
+      size: 5Gi

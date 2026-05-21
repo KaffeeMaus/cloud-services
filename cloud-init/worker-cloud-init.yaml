@@ -1,0 +1,51 @@
+#cloud-config
+
+# /cloud-config/worker-cloud-init.yaml
+# cloud-init für die Worker Nodes -> verbindet sich über VIP zu den Control Nodes
+
+# Hole Hostname aus der Variable
+hostname: ${hostname}
+
+# System aktualisieren und Pakete installieren
+package_update: true
+package_upgrade: true
+packages:
+  - curl
+  - sudo
+
+# Dateien schreiben
+write_files:
+  # folgende 2 Schreiboperationen sollten eigentlich MTU regen, geht nicht...
+  - path: /etc/rancher/rke2/config.yaml.d/50-network.yaml
+    content: |
+      cni:
+        - canal
+      canal-mtu: "1392"
+
+  - path: /var/lib/rancher/rke2/server/manifests/rke2-canal-mtu.yaml
+    content: |
+      apiVersion: helm.cattle.io/v1
+      kind: HelmChartConfig
+      metadata:
+        name: rke2-canal
+        namespace: kube-system
+      spec:
+        valuesContent: |-
+          calico:
+            veth_mtu: 1350
+          mtu: 1350
+          
+          
+  # RKE2 Agent Config -> verbindet sich über VIP
+  - path: /etc/rancher/rke2/config.yaml
+    permissions: "0600"
+    owner: root:root
+    content: |
+      token: "${rke2_token}"
+      server: "https://${internal_vip}:9345"
+
+runcmd:
+  # RKE2 Agent installieren (neueste stable Version)
+  - curl -sfL https://get.rke2.io | INSTALL_RKE2_TYPE="agent" sh -
+  - systemctl enable rke2-agent.service
+  - systemctl start rke2-agent.service

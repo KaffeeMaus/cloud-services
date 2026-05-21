@@ -1,0 +1,8 @@
+# kubernetes/helm-charts/velero/Chart.yaml
+apiVersion: v2
+name: velero-wrapper
+version: 1.0.0
+dependencies:
+  - name: velero
+    version: 6.0.0  # Hier die gewünschte Velero-Chart Version eintragen
+    repository: https://vmware-tanzu.github.io/helm-charts

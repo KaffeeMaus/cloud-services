@@ -1,0 +1,57 @@
+{
+  "title": "Node Exporter Auto",
+  "uid": "node-exporter-auto",
+  "version": 1,
+  "schemaVersion": 38,
+  "time": {"from": "now-1h", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "name": "node",
+        "type": "query",
+        "label": "Node",
+        "datasource": "DS_PROMETHEUS-HTTP-CPU",
+        "query": "label_values(up{job=\"node-exporter\"}, instance)",
+        "multi": true,
+        "includeAll": true
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "CPU Usage per Node",
+      "gridPos": {"x":0,"y":0,"w":24,"h":8},
+      "targets": [
+        {"expr": "sum by(instance) (rate(node_cpu_seconds_total{job=\"node-exporter\", instance=~\"$node\"}[5m]))","legendFormat":"{{instance}}"}
+      ]
+    },
+    {
+      "type": "gauge",
+      "title": "Total Memory per Node",
+      "gridPos": {"x":0,"y":8,"w":24,"h":8},
+      "targets": [
+        {"expr": "sum by(instance) (node_memory_MemTotal_bytes{job=\"node-exporter\", instance=~\"$node\"})","legendFormat":"{{instance}}"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Disk Read/Write per Node",
+      "gridPos": {"x":0,"y":16,"w":24,"h":8},
+      "targets": [
+        {"expr": "sum by(instance) (rate(node_disk_reads_completed_total{job=\"node-exporter\", instance=~\"$node\"}[5m]))","legendFormat":"{{instance}} Reads"},
+        {"expr": "sum by(instance) (rate(node_disk_writes_completed_total{job=\"node-exporter\", instance=~\"$node\"}[5m]))","legendFormat":"{{instance}} Writes"}
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Network RX/TX per Node",
+      "gridPos": {"x":0,"y":24,"w":24,"h":8},
+      "targets": [
+        {"expr": "sum by(instance) (rate(node_network_receive_bytes_total{job=\"node-exporter\", instance=~\"$node\"}[5m]))","legendFormat":"{{instance}} RX"},
+        {"expr": "sum by(instance) (rate(node_network_transmit_bytes_total{job=\"node-exporter\", instance=~\"$node\"}[5m]))","legendFormat":"{{instance}} TX"}
+      ]
+    }
+  ]
+}
+

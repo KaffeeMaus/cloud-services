@@ -1,0 +1,31 @@
+# ./kubernetes/manifests/argocd-project.yaml
+# ArgoCD Projekt für alle Cloud Services Apps
+
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cloud-services
+  namespace: argocd
+spec:
+  description: Projekt für alle Cloud Services Apps
+  sourceRepos:
+    - git@git-ce.rwth-aachen.de:nico.kress/cloud-services.git
+  destinations:
+    - namespace: argocd
+      server: https://kubernetes.default.svc
+    - namespace: colanode
+      server: https://kubernetes.default.svc
+    - namespace: velero
+      server: https://kubernetes.default.svc
+    - namespace: observability
+      server: https://kubernetes.default.svc
+    - namespace: kube-system
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: '*'
+      kind: '*'
+  namespaceResourceBlacklist:
+    - group: ''
+      kind: Event
+  orphanedResources:
+    warn: true

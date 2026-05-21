@@ -1,0 +1,176 @@
+#cloud-config
+
+# /cloud-config/control-cloud-init.yaml
+# cloud-init für die Control Nodes mit kube-vip
+
+
+# Hole Hostname aus der Variable
+hostname: ${hostname}
+
+# System aktualisieren und Pakete installieren
+package_update: true
+package_upgrade: true
+packages:
+  - curl
+  - sudo
+
+# Dateien schreiben
+write_files:
+  # folgende 2 Schreiboperationen sollten eigentlich MTU regen, geht nicht...
+  - path: /etc/rancher/rke2/config.yaml.d/50-network.yaml
+    content: |
+      cni:
+        - canal
+      canal-mtu: "1392"
+
+  - path: /var/lib/rancher/rke2/server/manifests/rke2-canal-mtu.yaml
+    content: |
+      apiVersion: helm.cattle.io/v1
+      kind: HelmChartConfig
+      metadata:
+        name: rke2-canal
+        namespace: kube-system
+      spec:
+        valuesContent: |-
+          calico:
+            veth_mtu: 1350
+          mtu: 1350
+          
+          
+          
+  # Kernel-Module für kube-vip
+  - path: /etc/modules-load.d/ipvs.conf
+    permissions: "0644"
+    owner: root:root
+    content: |
+      ip_vs
+      ip_vs_rr
+
+  # Manifest für kube-vip als static Pod
+  - path: /opt/rke2/kube-vip.yaml
+    permissions: "0600"
+    owner: root:root
+    content: |
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: kube-vip
+        namespace: kube-system
+      spec:
+        hostNetwork: true
+        containers:
+          - name: kube-vip
+            image: ghcr.io/kube-vip/kube-vip:v0.7.2
+            imagePullPolicy: IfNotPresent
+            args:
+              - manager
+            env:
+              - name: vip_arp
+                value: "true"
+              - name: vip_interface
+                value: "${vip_interface}"
+              - name: address
+                value: "${internal_vip}"
+              - name: vip_cidr
+                value: "32"
+              - name: cp_enable
+                value: "true"
+              - name: cp_namespace
+                value: kube-system
+              - name: vip_leaderelection
+                value: "true"
+              - name: vip_leasename
+                value: plndr-cp-lock
+              - name: vip_leaseduration
+                value: "5"
+              - name: vip_renewdeadline
+                value: "3"
+              - name: vip_retryperiod
+                value: "1"
+              - name: lb_enable
+                value: "true"
+              - name: lb_port
+                value: "6443"
+              - name: lb_fwdmethod
+                value: local
+              - name: port
+                value: "6443"
+            securityContext:
+              capabilities:
+                add:
+                  - NET_ADMIN
+                  - NET_RAW
+            volumeMounts:
+              - mountPath: /etc/kubernetes/admin.conf
+                name: kubeconfig
+            resources:
+              requests:
+                cpu: 25m
+                memory: 32Mi
+              limits:
+                memory: 32Mi
+        restartPolicy: Always
+        hostAliases:
+          - hostnames:
+              - kubernetes
+            ip: 127.0.0.1
+        volumes:
+          - name: kubeconfig
+            hostPath:
+              path: /etc/rancher/rke2/rke2.yaml
+
+  # RKE2 Server Konfiguration
+  - path: /etc/rancher/rke2/config.yaml
+    permissions: "0600"
+    owner: root:root
+    content: |
+      token: "${rke2_token}"
+%{ if !is_bootstrap ~}
+      server: "https://${internal_vip}:9345"
+%{ endif ~}
+      tls-san:
+        - "${internal_vip}"
+        - "${floating_ip}" # wichtig, sonst gibt es ein Zertifikatsproblem bei Zugriff über Floating IP
+      write-kubeconfig-mode: "0640"
+
+# Befehle ausführen (Installation und Start)
+runcmd:
+  # Kernel-Module sofort laden
+  - systemctl restart systemd-modules-load.service
+  
+  # RKE2 installieren und Service aktivieren
+  - curl -sfL https://get.rke2.io | sh -
+  - systemctl enable rke2-server.service
+  
+  # Warten auf VIP (nur für Nicht-Bootstrap Nodes)
+%{ if !is_bootstrap ~}
+  # Nicht-Bootstrap Nodes: Warten bis VIP erreichbar ist (Bootstrap Node muss erst laufen)
+  - echo "Warte auf VIP ${internal_vip}:9345..."
+  - |
+    for i in $(seq 1 60); do
+      if curl -sk --connect-timeout 5 https://${internal_vip}:9345/cacerts >/dev/null 2>&1; then
+        break
+      fi
+      sleep 10
+    done
+%{ endif ~}
+
+  # RKE2 Server starten
+  - systemctl start rke2-server.service
+  # Warten bis Static Pod Verzeichnis existiert und verschieben des kube-vip Manifests
+  - until [ -d /var/lib/rancher/rke2/agent/pod-manifests/ ]; do sleep 2; done
+  - mv /opt/rke2/kube-vip.yaml /var/lib/rancher/rke2/agent/pod-manifests/kube-vip.yaml
+  
+  # kubectl und crictl verfügbar machen
+  - ln -sf /var/lib/rancher/rke2/bin/kubectl /usr/local/bin/kubectl
+  - ln -sf /var/lib/rancher/rke2/bin/crictl /usr/local/bin/crictl
+  
+  # Warten bis Kubeconfig existiert
+  - until [ -f /etc/rancher/rke2/rke2.yaml ]; do sleep 2; done
+  # Kubeconfig für ubuntu User nutzbar machen
+  - mkdir -p /home/ubuntu/.kube
+  - cp /etc/rancher/rke2/rke2.yaml /home/ubuntu/.kube/config
+  - chown -R ubuntu:ubuntu /home/ubuntu/.kube
+  - chmod 600 /home/ubuntu/.kube/config
+  # Kubeconfig für alle User setzen (auch für sudo)
+  - echo 'export KUBECONFIG=/home/ubuntu/.kube/config' >> /home/ubuntu/.bashrc

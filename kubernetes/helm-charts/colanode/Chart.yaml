@@ -1,0 +1,20 @@
+apiVersion: v2
+appVersion: 0.4.3
+dependencies:
+- condition: postgresql.enabled
+  name: postgresql
+  repository: https://charts.bitnami.com/bitnami
+  version: 16.7.4
+- alias: redis
+  condition: redis.enabled
+  name: valkey
+  repository: https://charts.bitnami.com/bitnami
+  version: 5.1.0
+- condition: minio.enabled
+  name: minio
+  repository: https://charts.bitnami.com/bitnami
+  version: 16.0.10
+description: A Helm chart for Colanode - open-source & local-first collaboration workspace
+name: colanode
+type: application
+version: 0.2.2

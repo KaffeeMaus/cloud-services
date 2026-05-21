@@ -1,0 +1,68 @@
+# -------------------------------------------------------------------
+# Grafana - Visualisierungs- und Monitoring-Dashboard
+# -------------------------------------------------------------------
+
+adminPassword: "admin123" # Passwort für den Grafana Admin-Benutzer
+
+# Datasource Configuration
+assertNoLeakedSecrets: false # Überprüfung auf ungültige Secrets in Datasources deaktiviert
+
+deploymentStrategy:
+  type: Recreate # Alte Pods werden vor dem Neustart vollständig beendet
+
+persistence:
+  enabled: true # PVC für Grafana-Daten aktivieren
+  storageClassName: cinder-default # OpenStack Cinder Standard-Volumentyp
+  size: 5Gi # Speicherplatz für Grafana-Daten
+
+service:
+  type: NodePort # Service über einen Port auf jedem Node erreichbar
+  nodePort: 32323 # Fester Port auf dem Node
+  port: 32323 # Port des Services
+
+resources:
+  limits:
+    cpu: 500m # Maximale CPU-Ressourcen
+    memory: 512Mi # Maximaler Speicher
+  requests:
+    cpu: 100m # Mindest CPU-Ressourcen
+    memory: 128Mi # Mindest Speicher
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    deleteDatasources: # Vorher existierende Datasources löschen
+      - name: Loki
+        orgId: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus # Prometheus als Datasource-Typ
+        uid: prometheus-ds # Eindeutige ID der Datasource
+        url: http://kube-prometheus-stack-prometheus.observability.svc.cluster.local:9090 # Interner Prometheus Endpunkt
+        access: proxy # Zugriff über den Grafana-Server
+        isDefault: true # Standard-Datasource für neue Dashboards
+        jsonData:
+          timeInterval: 30s # Scrape-Intervall von Prometheus
+          httpMethod: POST # HTTP-Methode für Prometheus-Queries
+      - name: Loki
+        type: loki # Loki als Datasource-Typ
+        uid: loki-ds # Eindeutige ID der Datasource
+        url: http://loki:3100 # Interner Loki Endpunkt
+        access: proxy # Zugriff über den Grafana-Server
+        isDefault: false # Nicht als Standard-Datasource
+
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: 'default'
+        orgId: 1 # Organisation-ID
+        folder: '' # Kein Ordner, Dashboards im Hauptverzeichnis
+        type: file # Dashboards aus Dateien laden
+        disableDeletion: false # Dashboards können gelöscht werden
+        editable: true # Dashboards können editiert werden
+        options:
+          path: /var/lib/grafana/dashboards/default # Pfad zu den Dashboard-Dateien im Container
+
+dashboardsConfigMaps:
+  default: "grafana-dashboards" # ConfigMap die die Dashboard-Definitionen enthält

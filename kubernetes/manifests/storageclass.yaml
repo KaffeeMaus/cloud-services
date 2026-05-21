@@ -1,0 +1,29 @@
+# ./kubernetes/manifests/storageclass.yaml
+# Datei um eine Standard StorageClass für OpenStack Cinder bereitzustellen
+
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: cinder-default
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: cinder.csi.openstack.org
+parameters:
+  availability: nova
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+---
+
+# Storageclass für shared-volume
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: cinder-shared
+provisioner: cinder.csi.openstack.org
+parameters:
+  availability: nova
+  type: CloudServ11-shared-volume
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true

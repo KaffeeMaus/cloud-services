@@ -1,0 +1,24 @@
+# .gitignore
+# Dateien und Verzeichnisse die nicht in Git versioniert werden sollen 
+
+# Terraform Dateien und Verzeichnisse
+*.tfstate
+*.tfstate.backup
+*.tfvars
+crash.log
+.terraform/
+
+# KUBECONFIG des Clusters
+kubeconfig-cloud-services.yaml
+
+# Konfigurationsadteien (./kubernetes/secrets/cloud.conf) für O
+*.conf
+
+# Lokale Dateien für Sealed Secrets -> werden lokal definiert und verschlüsselt -> OpenStack Cinder Volumes
+/secrets/
+
+# macOS spezifische Datei
+.DS_Store
+
+# OpensStack Zertifikat
+os-trusted-cas

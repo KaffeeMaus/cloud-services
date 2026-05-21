@@ -1,0 +1,199 @@
+# -------------------------------------------------------------------
+# 1. GLOBALE KONFIGURATION
+# -------------------------------------------------------------------
+# Legt fest, in welchem Kubernetes-Namespace ALLE durch dieses
+# Helm-Release erzeugten Ressourcen erstellt werden.
+namespaceOverride: "observability"
+
+# ============================================================
+# PROMETHEUS OPERATOR
+# ============================================================
+#verwaltet: Prom.Instanzen, Alertmanager-Instanzen, ServiceMonitor / PodMonitor, Promrules
+prometheusOperator:
+  enabled: true
+  clusterDomain: cluster.local #  # Interne Cluster-Domain (Standard in Kubernetes).
+# Erlaubt dem Operator, Ressourcen im eigenen Release-Namespace zu verwalten
+  namespaces:
+    releaseNamespace: true
+#Definiert, in welchen Namespaces der Operator nach Monitoring-Konfigurationen(ServiceMonitors/PodMonitors) suchen soll.
+#Nur diese Namespaces können Monitoring-Konfigurationen für diese Prometheus-Instanz bereitstellen
+  prometheusInstanceNamespaces:
+    - observability
+    - argocd
+    - kube-system
+    - velero
+    - colanode
+    
+# ============================================================
+# PROMETHEUS
+# ============================================================
+prometheus:
+  enabled: true
+  service:
+  # NodePort macht Prometheus über die IP der Cluster-Knoten und diesen Port extern erreichbar
+    type: NodePort
+    port: 9090
+    nodePort: 32324
+#Prometheus-spezifische Konfigurationen 
+  prometheusSpec:
+  ## Ein leerer Selector {} bedeutet: "Suche in allen erlaubten Namespaces nach JEDEM Monitor"
+    serviceMonitorSelector: {}
+    serviceMonitorNamespaceSelector: {}
+
+    podMonitorSelector: {}
+    podMonitorNamespaceSelector: {}
+
+    ruleSelector: {}
+    ruleNamespaceSelector: {}
+    retention: 10d # Wie lange sollen die Metriken gespeichert werden! Danach löschen.
+    # Speicher-Konfiguration (Persistent Volume)
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: cinder-default
+          # ReadWriteOnce = Volume darf nur von einem Node gleichzeitig gemountet werden.
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 50Gi #Zugewiesener Speicher für unsere Metriken
+    # Ressourcen-Zuweisung/Ressourcen-Management für den Prometheus-Pod.
+    #Requests = garantierte Ressourcen & Limits = Obergrenze
+    resources:
+      requests:
+        cpu: 500m
+        memory: 2Gi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+
+# Manuelle Definition von Zielen, die nicht automatisch erkannt werden
+  additionalServiceMonitors:
+    # Bindet unsere separate Grafana-Instanz in das Monitoring ein
+    - name: grafana
+      selector:
+        matchLabels:
+          app.kubernetes.io/name: grafana
+          app.kubernetes.io/instance: grafana
+      namespaceSelector:
+        matchNames:
+          - observability
+      endpoints:
+        - port: service
+          interval: 30s # Scrape-Intervall
+          path: /metrics ## Standard Prometheus Endpoint
+
+# ============================================================
+# ALERTMANAGER
+# ============================================================
+alertmanager:
+  enabled: true
+
+  # Die eigentliche Logik: Wer bekommt wann welche Nachricht?
+  config:
+    global:
+    # Zeit, nach der ein Alarm als "resolved" betrachtet wird, wenn kein Update kommt.
+      resolve_timeout: 5m
+
+    route:
+      # Gruppierung: Verhindert, dass bei einem Cluster-Fehler 100 Einzelnachrichten kommen
+      group_by: ['alertname', 'namespace', 'severity']
+      group_wait: 30s      # Warte 30s bevor erste Benachrichtigung gesendet wird.
+      group_interval: 5m   # Intervall für neue Alarme innerhalb derselben Gruppe
+      repeat_interval: 12h # Schicke erst nach 12h eine Erinnerung für bestehende Alarme
+
+      # Standard-Empfänger (Fallback)
+      receiver: 'slack-default'
+
+      # Spezifische Routen (Beispiel für dein Colanode Team)
+      routes:
+      # 1. Alles was kritisch ist (egal welcher Namespace)
+        - receiver: 'slack-default' # oder ein spezieller 'slack-critical' channel
+          matchers:
+            - severity="critical"
+          continue: true # WICHTIG: Erlaubt, dass der Alarm auch in andere Kanäle geht
+
+        - receiver: 'slack-colanode'
+          matchers:
+            - namespace="colanode"
+
+    receivers:
+      # 1. Empfänger für das allgemeine Monitoring
+      - name: 'slack-default'
+        slack_configs:
+          - api_url: '<Webhook-URL>'
+            channel: '#cluster-alerts'
+            send_resolved: true
+            title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+            text: '{{ .CommonAnnotations.description }}'
+
+
+        # 2. Empfänger speziell für Colanode-Namespace
+      - name: 'slack-colanode'
+        slack_configs:
+          - api_url: '<Webhook-URL>' # TEAM WEBHOOK
+            channel: '#colanode-alerts'
+            send_resolved: true
+
+  alertmanagerSpec:
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: cinder-default
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 10Gi
+
+# Grafana - wird separat deployed 
+grafana:
+  enabled: false
+
+# Node Exporter (für Node-Metriken)
+# Sammelt Hardware-Metriken direkt von den Server-Knoten (CPU, RAM, Disk, Network)
+nodeExporter:
+  enabled: true
+
+# Kube State Metrics (für K8s-Objekt-Metriken)
+# Übersetzt Kubernetes-Objekt-Zustände (z.B. "Pod läuft") in Metriken (Anzahl laufender Pods)
+kubeStateMetrics:
+  enabled: true
+# Monitoring für Control-Plane Komponenten
+kubeEtcd:
+  enabled: false
+
+kubeScheduler:
+  enabled: false
+
+kubeControllerManager:
+  enabled: false
+
+# ============================================================
+# DEFAULT RULES
+# ============================================================
+# Erstellt vordefinierte Alerting- und Recording-Regeln.
+defaultRules:
+  create: true
+  rules:
+    alertmanager: true
+    etcd: false
+    configReloaders: true
+    general: true
+    k8s: true
+    kubeApiserverAvailability: true
+    kubeApiserverSlos: true
+    kubelet: true
+    kubeProxy: true
+    kubePrometheusGeneral: true
+    kubePrometheusNodeRecording: true
+    kubernetesApps: true
+    kubernetesResources: true
+    kubernetesStorage: true
+    kubernetesSystem: true
+    kubeScheduler: true
+    kubeStateMetrics: true
+    network: true
+    node: true
+    nodeExporterAlerting: true
+    nodeExporterRecording: true
+    prometheus: true
+    prometheusOperator: true

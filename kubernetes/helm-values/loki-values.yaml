@@ -1,0 +1,93 @@
+# -------------------------------------------------------------------
+# Loki - Log-Aggregations-System
+# -------------------------------------------------------------------
+deploymentMode: SingleBinary # Alle Loki-Komponenten in einem einzelnen Prozess
+loki:
+  auth_enabled: false # Authentifizierung deaktiviert für interne Nutzung
+  commonConfig:
+    replication_factor: 1 # Anzahl der Daten-Replikationen, 1 da SingleBinary
+  storage:
+    type: 'filesystem' # Lokale Dateisystem-Speicherung statt S3/GCS
+  schemaConfig:
+    configs:
+      - from: 2024-01-01 # Gültig ab diesem Datum
+        store: tsdb # Indexspeicher-Typ für Loki
+        object_store: filesystem # Objektspeicher auf dem lokalen Dateisystem
+        schema: v13 # Aktuelles Schema für Loki
+        index:
+          prefix: index_ # Präfix für die Index-Dateien
+          period: 24h # Index wird täglich neu erstellt
+  limits_config:
+    retention_period: 168h # Logs werden nach 7 Tagen gelöscht
+    ingestion_rate_mb: 10 # Maximale Ingestion-Rate in MB/s
+    ingestion_burst_size_mb: 20 # Erlaubter Burst über die Ingestion-Rate hinaus in MB
+    max_query_series: 1000 # Maximale Anzahl von Zeitreihen pro Query
+
+singleBinary:
+  replicas: 1 # Anzahl der SingleBinary-Instanzen
+  persistence:
+    enabled: true # PVC für Loki-Daten aktivieren
+    storageClass: cinder-default # OpenStack Cinder Standard-Volumentyp
+    size: 10Gi # Speicherplatz für Loki-Daten
+  resources:
+    limits:
+      cpu: 1000m # Maximale CPU-Ressourcen
+      memory: 1Gi # Maximaler Speicher
+    requests:
+      cpu: 200m # Mindest CPU-Ressourcen
+      memory: 256Mi # Mindest Speicher
+
+# Andere Komponenten deaktiviert da SingleBinary-Modus
+backend:
+  replicas: 0
+read:
+  replicas: 0
+write:
+  replicas: 0
+ingester:
+  replicas: 0
+querier:
+  replicas: 0
+queryFrontend:
+  replicas: 0
+queryScheduler:
+  replicas: 0
+distributor:
+  replicas: 0
+compactor:
+  replicas: 0
+indexGateway:
+  replicas: 0
+bloomCompactor:
+  replicas: 0
+bloomGateway:
+  replicas: 0
+
+gateway:
+  enabled: false # Loki-Gateway nicht nötig bei direktem Zugriff
+  
+monitoring:
+  selfMonitoring:
+    enabled: false # Eigenes Monitoring deaktiviert
+    grafanaAgent:
+      installOperator: false # Grafana-Agent-Operator nicht installieren
+
+  serviceMonitor:
+    enabled: true # Prometheus kann Loki-Metriken scrapen
+    namespace: observability # Namespace des ServiceMonitors
+    interval: 30s # Scrape-Intervall
+    scrapeTimeout: 10s # Timeout pro Scrape-Versuch
+    scheme: http # Protokoll für den Scrape-Endpunkt
+    path: /metrics # Endpunkt für Metriken
+    port: http-metrics # Port-Name des Metriken-Endpunkts
+    labels:
+      release: kube-prometheus-stack # Label für Prometheus-Erkennung
+
+prometheusRule:
+  enabled: false # Keine zusätzlichen Prometheus-Alerting-Regeln
+test:
+  enabled: false # Integrationstests deaktiviert
+chunksCache:
+  enabled: false # Chunk-Cache deaktiviert um Speicher zu sparen
+resultsCache:
+  enabled: false # Query-Ergebnisse nicht gecacht

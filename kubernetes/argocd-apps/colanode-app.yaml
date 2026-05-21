@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: colanode
+  namespace: argocd
+spec:
+  project: cloud-services
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: colanode
+      jsonPointers:
+        - /spec/replicas
+  source:
+    repoURL: git@git-ce.rwth-aachen.de:nico.kress/cloud-services.git
+    targetRevision: main
+    path: kubernetes/helm-charts/colanode
+    helm:
+      valueFiles:
+        - ../../helm-values/colanode-values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: colanode
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

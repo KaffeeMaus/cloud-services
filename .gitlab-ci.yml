@@ -1,0 +1,83 @@
+# ./.gitlab-ci.yml
+# Definiert die CI/CD Pipeline für Terraform mit GitLab CI und den Remote Terraform State im GitLab
+
+stages:
+  - check
+  - plan
+  - apply
+  # - destroy
+
+variables:
+  TF_VERSION: "1.14.3"
+  GIT_SUBMODULE_STRATEGY: recursive
+  TF_PLUGIN_CACHE_DIR: "$CI_PROJECT_DIR/terraform-plugin-cache"
+
+cache:
+  key: terraform-plugins-global
+  paths:
+    - terraform-plugin-cache/
+
+default:
+  image:
+    name: hashicorp/terraform:${TF_VERSION}
+    entrypoint: [""]
+  tags:
+    - docker
+
+.terraform:
+  script:
+    - |
+      mkdir -p $TF_PLUGIN_CACHE_DIR
+      terraform init \
+        -backend-config=address=${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/main \
+        -backend-config=lock_address=${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/main/lock \
+        -backend-config=unlock_address=${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/main/lock \
+        -backend-config=username=gitlab-ci-token \
+        -backend-config=password=${CI_JOB_TOKEN} \
+        -backend-config=lock_method=POST \
+        -backend-config=unlock_method=DELETE \
+        -backend-config=retry_wait_min=5
+    - export TF_VAR_ssh_public_key_path=$SSH_PUBLIC_KEY
+    - cp $TFVARS_PRODUCTION terraform.tfvars
+    - export TF_VAR_ssh_public_key_path=$SSH_PUBLIC_KEY
+    
+validate:
+  stage: check
+  extends: .terraform
+  script:
+    - !reference [.terraform, script]
+    - terraform validate
+  tags:
+    - docker
+
+plan:
+  stage: plan
+  extends: .terraform
+  script:
+    - !reference [.terraform, script]
+    - terraform plan
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  tags:
+    - docker
+
+apply:
+  stage: apply
+  extends: .terraform
+  script:
+    - !reference [.terraform, script]
+    - terraform apply -auto-approve
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  tags:
+    - docker
+
+# destroy:
+#  stage: destroy
+#  extends: .terraform
+#  script:
+#    - !reference [.terraform, script]
+#    - terraform destroy -auto-approve
+#  when: manual
+#  rules:
+#    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

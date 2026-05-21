@@ -1,0 +1,13 @@
+# terraform.tfvars
+# Definieren die Werte für die OpenStack Umgebung
+# Durch die Umstellung auf das Remote Backend in GitLab wird diese Datei nicht mehr im Repo benötigt, sondern muss als GitLab Variable hinterlegt werden
+
+auth_url    = "<URL>"
+tenant      = "<Tanant>"
+region      = "<Region>"
+username    = "<Username>"
+password    = "<Password>"
+router      = "CloudServ9-router"
+dns_servers = ["<DNS1>", "8.8.8.8"]
+pubnet_name = "<Public_Network>"
+cacert_file = "<OpenStack_Certificate>"

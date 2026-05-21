@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: promtail
+  namespace: argocd
+spec:
+  project: cloud-services
+  source:
+    repoURL: git@git-ce.rwth-aachen.de:nico.kress/cloud-services.git
+    targetRevision: main
+    path: kubernetes/helm-charts/promtail
+    helm:
+      valueFiles:
+        - ../../helm-values/promtail-values.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,0 +1,22 @@
+# -------------------------------------------------------------------
+# HPA - Horizontal Pod Autoscaler
+# -------------------------------------------------------------------
+apiVersion: autoscaling/v2 # API-Version für den HorizontalPodAutoscaler
+kind: HorizontalPodAutoscaler # Ressourcen-Typ für automatisches horizontales Skalieren
+metadata:
+  name: colanode-hpa # Name des HPAs
+  namespace: colanode # Namespace in dem der HPA läuft
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1 # API-Version des Skalierungsziel-Typs
+    kind: Deployment # Typ des Skalierungsziel
+    name: colanode # Name des Skalierungsziel
+  minReplicas: 1 # Minimale Anzahl von Pods bei Leerlauf
+  maxReplicas: 10 # Maximale Anzahl von Pods unter hoher Last
+  metrics:
+    - type: Resource # Metrik-Typ: Resource für CPU/Memory
+      resource:
+        name: cpu # Überwachte Ressource
+        target:
+          type: Utilization # Berechnung über Prozentsatz der Requests
+          averageUtilization: 50 # Schwellwert für Hochskalierung in Prozent

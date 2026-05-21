@@ -1,0 +1,125 @@
+# -------------------------------------------------------------------
+# Promtail - Log-Collector für Loki
+# -------------------------------------------------------------------
+config:
+  clients:
+    - url: http://loki:3100/loki/api/v1/push # Loki Endpunkt zum Senden der Logs
+      tenant_id: 1 # Mandant-ID für Loki
+      batchwait: 1s # Wartezeit bis ein Batch gesendet wird
+      batchsize: 1048576 # Maximale Batch-Größe in Bytes (1MB)
+      backoff_config:
+        min_period: 500ms # Minimale Wartezeit bei fehlgeschlagenem Versuch
+        max_period: 5m # Maximale Wartezeit bei fehlgeschlagenem Versuch
+        max_retries: 10 # Maximale Anzahl von Wiederholungen
+      timeout: 10s # Timeout pro Sendeanfrage
+
+  positions:
+    filename: /run/promtail/positions.yaml # Speicherort der letzten gelesenen Position pro Log-Datei
+
+  serverPort: 3101 # HTTP-Port des Promtail-Servers
+
+  snippets:
+    pipelineStages:
+      - cri: {} # Container-Runtime-Interface Parser für Kubernetes-Logs
+    common:
+      # Kubernetes-Metadaten als Labels extrahieren
+      - action: replace
+        source_labels:
+          - __meta_kubernetes_pod_node_name
+        target_label: node_name # Node auf dem der Pod läuft
+      - action: replace
+        source_labels:
+          - __meta_kubernetes_namespace
+        target_label: namespace # Namespace des Pods
+      - action: replace
+        source_labels:
+          - __meta_kubernetes_pod_label_app_kubernetes_io_name
+        target_label: app # App-Name aus dem Pod-Label
+      - action: replace
+        source_labels:
+          - __meta_kubernetes_pod_label_app_kubernetes_io_component
+        target_label: component # Komponenten-Name aus dem Pod-Label
+      - action: replace
+        replacement: $1
+        separator: /
+        source_labels:
+          - namespace
+          - app
+        target_label: job # Job-Label aus Namespace und App zusammengesetzt
+      - action: replace
+        source_labels:
+          - __meta_kubernetes_pod_name
+        target_label: pod # Name des Pods
+      - action: replace
+        source_labels:
+          - __meta_kubernetes_pod_container_name
+        target_label: container # Name des Containers im Pod
+      - action: replace
+        source_labels:
+          - __meta_kubernetes_pod_uid
+        target_label: pod_uid # Eindeutige ID des Pods
+      - action: replace
+        replacement: /var/log/pods/*$1/*.log
+        separator: /
+        source_labels:
+          - __meta_kubernetes_pod_uid
+          - __meta_kubernetes_pod_container_name
+        target_label: __path__ # Pfad zur Log-Datei des Containers
+      - action: replace
+        regex: true/(.*)
+        replacement: /var/log/pods/*$1/*.log
+        separator: /
+        source_labels:
+          - __meta_kubernetes_pod_annotationpresent_kubernetes_io_config_hash
+          - __meta_kubernetes_pod_annotation_kubernetes_io_config_hash
+          - __meta_kubernetes_pod_container_name
+        target_label: __path__ # Alternativer Log-Pfad für Pods mit Config-Hash Annotation
+
+daemonset:
+  enabled: true # Promtail auf jedem Node als DaemonSet deployen
+resources:
+  limits:
+    cpu: 200m # Maximale CPU-Ressourcen
+    memory: 256Mi # Maximaler Speicher
+  requests:
+    cpu: 50m # Mindest CPU-Ressourcen
+    memory: 64Mi # Mindest Speicher
+securityContext:
+  privileged: false # Kein privilegierter Zugriff
+  readOnlyRootFilesystem: false # Schreibzugriff auf Root-Dateisystem nötig für Positions-Datei
+  allowPrivilegeEscalation: false # Privilege-Escalation blockieren
+  capabilities:
+    drop:
+      - ALL # Alle Linux-Capabilities entfernen
+
+tolerations: # Erlaubt Promtail auch auf Control-Plane Nodes zu laufen
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+  - key: node-role.kubernetes.io/master
+    operator: Exists
+    effect: NoSchedule
+
+serviceMonitor:
+  enabled: false # Kein ServiceMonitor für Promtail
+
+  # Volumes für den Zugriff auf Host-Logs
+defaultVolumes:
+  - name: run
+    hostPath:
+      path: /run/promtail # Speicherort der Positions-Datei auf dem Host
+  - name: containers
+    hostPath:
+      path: /var/lib/docker/containers # Docker Container-Logs auf dem Host
+  - name: pods
+    hostPath:
+      path: /var/log/pods # Kubernetes Pod-Logs auf dem Host
+defaultVolumeMounts:
+  - name: run
+    mountPath: /run/promtail # Positions-Datei im Container
+  - name: containers
+    mountPath: /var/lib/docker/containers # Docker Logs im Container
+    readOnly: true
+  - name: pods
+    mountPath: /var/log/pods # Pod-Logs im Container
+    readOnly: true

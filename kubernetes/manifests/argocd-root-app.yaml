@@ -1,0 +1,21 @@
+# ./kubernetes/manifests/argocd-root-app.yaml
+# "App of Apps" als Einstiegspunkt für ArgoCD, um alle weiteren Apps zu deployen
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cloud-services-root
+  namespace: argocd
+spec:
+  project: cloud-services
+  source:
+    repoURL: git@git-ce.rwth-aachen.de:nico.kress/cloud-services.git
+    targetRevision: main
+    path: kubernetes/argocd-apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
